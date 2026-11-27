@@ -1,7 +1,14 @@
 bin/
 obj/
 *.suo
+*.user
 .vs/
 .vscode/
+.DS_Store
 
-.fake
+# Local SDK/NuGet caches used by sandboxed runs.
+.dotnet-home/
+.nuget-packages/
+.scratch/
+artifacts/
+TestResults/

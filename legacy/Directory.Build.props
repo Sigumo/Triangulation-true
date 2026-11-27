@@ -1,0 +1,7 @@
+<Project>
+  <!--
+    Intentionally empty: this stops the repository-root Directory.Build.props from
+    applying to the preserved WinForms reference project. The legacy project is not
+    part of the solution build.
+  -->
+</Project>

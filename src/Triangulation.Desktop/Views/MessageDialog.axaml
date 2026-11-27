@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Triangulation.Desktop.Views.MessageDialog"
+        Width="440"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#161821"
+        Title="Ошибка">
+  <Grid Margin="24" ColumnDefinitions="Auto,*">
+    <Border Width="40" Height="40" CornerRadius="20" Background="#3A1F28" VerticalAlignment="Top">
+      <TextBlock Text="!"
+                 FontSize="22"
+                 FontWeight="Bold"
+                 Foreground="#FF6B81"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center" />
+    </Border>
+
+    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="8">
+      <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+        <TextBlock Name="MessageText" TextWrapping="Wrap" Foreground="#E7EAF6" />
+      </ScrollViewer>
+      <Button Content="Понятно"
+              Classes="accent"
+              HorizontalAlignment="Right"
+              Margin="0,8,0,0"
+              Click="OnCloseClick" />
+    </StackPanel>
+  </Grid>
+</Window>

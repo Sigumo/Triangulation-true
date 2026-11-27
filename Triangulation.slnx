@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Triangulation.Core/Triangulation.Core.csproj" />
+    <Project Path="src/Triangulation.Desktop/Triangulation.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Triangulation.Core.Tests/Triangulation.Core.Tests.csproj" />
+    <Project Path="tests/Triangulation.Desktop.Tests/Triangulation.Desktop.Tests.csproj" />
+  </Folder>
+</Solution>

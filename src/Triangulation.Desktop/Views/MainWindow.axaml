@@ -1,0 +1,346 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Triangulation.Desktop.ViewModels"
+        xmlns:controls="using:Triangulation.Desktop.Controls"
+        x:Class="Triangulation.Desktop.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Triangulation — Delaunay"
+        Icon="/Assets/triangulation.ico"
+        Width="1240"
+        Height="840"
+        MinWidth="1140"
+        MinHeight="740"
+        Background="#101118">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.sectionTitle">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#71788E" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#181A23" />
+      <Setter Property="BorderBrush" Value="#282B38" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+    <Style Selector="TextBlock.cardTitle">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#E7EAF6" />
+    </Style>
+    <Style Selector="TextBlock.cardMeta">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="#666D82" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.placeholder">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="#4C5165" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.step">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Header -->
+    <Border Grid.Row="0"
+            Background="#191B24"
+            BorderBrush="#262936"
+            BorderThickness="0,0,0,1"
+            Padding="20,14">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Image Source="avares://Triangulation.Desktop/Assets/triangulation.png"
+                 Width="38"
+                 Height="38"
+                 VerticalAlignment="Center" />
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="Triangulation"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       Foreground="#F2F4FF" />
+            <TextBlock Text="Делоне · разбиение · обратная покраска"
+                       FontSize="12"
+                       Foreground="#8D93A8" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <Button Content="Открыть"
+                  Command="{Binding OpenCommand}"
+                  Padding="16,8"
+                  ToolTip.Tip="Открыть изображение (PNG, JPEG, BMP, GIF, WebP)" />
+          <Button Content="Сохранить"
+                  Command="{Binding SaveCommand}"
+                  Classes="accent"
+                  Padding="16,8"
+                  ToolTip.Tip="Сохранить раскрашенный результат" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Sidebar + previews -->
+    <Grid Grid.Row="1" ColumnDefinitions="300,*">
+      <Border Grid.Column="0"
+              Background="#151720"
+              BorderBrush="#252837"
+              BorderThickness="0,0,1,0">
+        <ScrollViewer Padding="18,18,18,24" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="20">
+            <StackPanel Spacing="10">
+              <TextBlock Text="ПАРАМЕТРЫ" Classes="sectionTitle" />
+              <TextBlock Text="Порог яркости"
+                         FontSize="13"
+                         Foreground="#C7CBDA" />
+              <NumericUpDown Value="{Binding BrightnessThreshold}"
+                             Minimum="1"
+                             Maximum="256"
+                             Increment="1"
+                             FormatString="0"
+                             IsEnabled="{Binding IsNotBusy}" />
+              <TextBlock Text="Чем ниже порог, тем больше участков будет разбито и тем больше точек попадёт в триангуляцию."
+                         TextWrapping="Wrap"
+                         FontSize="12"
+                         Foreground="#7C8296" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+              <TextBlock Text="ШАГИ" Classes="sectionTitle" />
+              <Button Content="1.  Разбить изображение"
+                      Command="{Binding DivideCommand}"
+                      Classes="step" />
+              <Button Content="2.  Триангуляция Делоне"
+                      Command="{Binding TriangulateCommand}"
+                      Classes="step" />
+              <Button Content="3.  Раскрасить"
+                      Command="{Binding PaintCommand}"
+                      Classes="step accent" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+              <TextBlock Text="ВЫДЕЛЕНИЕ" Classes="sectionTitle" />
+              <Border Background="#1C1F2B"
+                      BorderBrush="#2A2E3E"
+                      BorderThickness="1"
+                      CornerRadius="8"
+                      Padding="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SelectionDescription}"
+                             FontSize="12"
+                             Foreground="#E7EAF6"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="Протяните мышью по оригиналу, чтобы выбрать фрагмент."
+                             FontSize="11"
+                             Foreground="#767C90"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Button Content="Сбросить выделение"
+                      Command="{Binding ClearSelectionCommand}"
+                      HorizontalAlignment="Stretch"
+                      Padding="12,8" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+              <TextBlock Text="СТАТИСТИКА" Classes="sectionTitle" />
+              <Border Background="#1C1F2B"
+                      BorderBrush="#2A2E3E"
+                      BorderThickness="1"
+                      CornerRadius="8"
+                      Padding="12">
+                <TextBlock Text="{Binding StatsText}"
+                           FontSize="12"
+                           Foreground="#B9C0D4"
+                           TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+
+            <Border Height="1" Background="#252837" />
+
+            <Button Content="Сбросить всё"
+                    Command="{Binding CleanCommand}"
+                    HorizontalAlignment="Stretch"
+                    Padding="12,8" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <ScrollViewer Grid.Column="1"
+                    Padding="18,18,18,24"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <Grid ColumnDefinitions="*,*,*"
+              RowDefinitions="Auto,Auto"
+              ColumnSpacing="14"
+              RowSpacing="14">
+          <!-- Original -->
+          <Border Grid.Row="0" Grid.Column="0" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Оригинал" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="256 × 256" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Name="OriginalSurface"
+                       Width="232"
+                       Height="232"
+                       Background="Transparent"
+                       Cursor="Cross">
+                  <TextBlock Text="Откройте изображение" Classes="placeholder" />
+                  <Image Name="OriginalImage"
+                         Source="{Binding OriginalImage}"
+                         Stretch="Uniform" />
+                  <controls:SelectionOverlay Name="SelectionOverlay"
+                                             Selection="{Binding Selection}"
+                                             SourceSize="256"
+                                             IsHitTestVisible="False" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Fragment -->
+          <Border Grid.Row="0" Grid.Column="1" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Фрагмент" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="выделение" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="232" Height="232">
+                  <TextBlock Text="Нет фрагмента" Classes="placeholder" />
+                  <Image Source="{Binding FragmentImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Mesh -->
+          <Border Grid.Row="0" Grid.Column="2" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Сетка разбиения" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="квадродерево" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="232" Height="232">
+                  <TextBlock Text="Нажмите «Разбить»" Classes="placeholder" />
+                  <Image Source="{Binding MeshImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Points -->
+          <Border Grid.Row="1" Grid.Column="0" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Точки" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="вершины" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="232" Height="232">
+                  <TextBlock Text="Точки появятся после разбиения" Classes="placeholder" />
+                  <Image Source="{Binding PointsImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Triangulation -->
+          <Border Grid.Row="1" Grid.Column="1" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Триангуляция" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="рёбра" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="232" Height="232">
+                  <TextBlock Text="Запустите триангуляцию" Classes="placeholder" />
+                  <Image Source="{Binding TriangulatedImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Result -->
+          <Border Grid.Row="1" Grid.Column="2" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Результат" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="обратная покраска" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="232" Height="232">
+                  <TextBlock Text="Нажмите «Раскрасить»" Classes="placeholder" />
+                  <Image Source="{Binding PaintedImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Status bar -->
+    <Border Grid.Row="2"
+            Background="#191B24"
+            BorderBrush="#262936"
+            BorderThickness="0,1,0,0"
+            Padding="18,10">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <ProgressBar Width="110"
+                     Height="4"
+                     IsIndeterminate="True"
+                     IsVisible="{Binding IsBusy}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,14,0" />
+        <TextBlock Grid.Column="1"
+                   Text="{Binding Status}"
+                   Foreground="#A9B0C6"
+                   FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2"
+                   Text="Avalonia 12 · .NET 11"
+                   Foreground="#5E6478"
+                   FontSize="11"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
