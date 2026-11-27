@@ -33,9 +33,43 @@ public sealed class SkiaImageCodecTests : IDisposable
 
         Assert.Equal([0x42, 0x4D], File.ReadAllBytes(path)[..2]);
 
-        var loaded = _codec.LoadNormalized(path, source.Width, source.Height);
+        var loaded = _codec.LoadPreservingAspect(path, source.Width);
         Assert.Equal(source[0, 0], loaded[0, 0]);
         Assert.Equal(source[7, 5], loaded[7, 5]);
+    }
+
+    [Theory]
+    [InlineData(32, 18, 16, 9)]
+    [InlineData(18, 32, 9, 16)]
+    [InlineData(32, 32, 16, 16)]
+    public void LoadPreservingAspect_ScalesLongestSide(
+        int sourceWidth,
+        int sourceHeight,
+        int expectedWidth,
+        int expectedHeight)
+    {
+        var source = CreatePattern(sourceWidth, sourceHeight);
+        var path = Path.Combine(_directory, $"aspect-{sourceWidth}x{sourceHeight}.png");
+        _codec.Save(source, path);
+
+        var loaded = _codec.LoadPreservingAspect(path, maxSide: 16);
+
+        Assert.Equal(expectedWidth, loaded.Width);
+        Assert.Equal(expectedHeight, loaded.Height);
+    }
+
+    private static PixelImage CreatePattern(int width, int height)
+    {
+        var image = new PixelImage(width, height);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                image[x, y] = new Rgb24((byte)(x * 255 / Math.Max(1, width - 1)), (byte)(y * 255 / Math.Max(1, height - 1)), 64);
+            }
+        }
+
+        return image;
     }
 
     public void Dispose()

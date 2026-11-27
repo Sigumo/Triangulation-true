@@ -8,7 +8,7 @@ namespace Triangulation.Desktop.ViewModels;
 
 public sealed partial class MainViewModel : ViewModelBase
 {
-    public const int WorkSize = 256;
+    public const int MaxSide = 256;
 
     private readonly IFileDialogService _fileDialogs;
     private readonly IImageCodec _imageCodec;
@@ -81,6 +81,15 @@ public sealed partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string SelectionDescription { get; set; } = "Всё изображение";
+
+    [ObservableProperty]
+    public partial int ImageWidth { get; set; }
+
+    [ObservableProperty]
+    public partial int ImageHeight { get; set; }
+
+    [ObservableProperty]
+    public partial string ImageSizeText { get; set; } = "—";
 
     public bool IsNotBusy => !IsBusy;
 
@@ -181,7 +190,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Status = $"Загрузка {Path.GetFileName(path)}…";
         try
         {
-            var image = await Task.Run(() => _imageCodec.LoadNormalized(path, WorkSize, WorkSize));
+            var image = await Task.Run(() => _imageCodec.LoadPreservingAspect(path, MaxSide));
 
             _source = image;
             _selection = null;
@@ -190,7 +199,10 @@ public sealed partial class MainViewModel : ViewModelBase
             ClearDerived();
             FragmentImage = null;
             OriginalImage = _bitmapFactory.Create(image);
-            Status = $"Открыто: {Path.GetFileName(path)} · {WorkSize} × {WorkSize}";
+            ImageWidth = image.Width;
+            ImageHeight = image.Height;
+            ImageSizeText = $"{image.Width} × {image.Height}";
+            Status = $"Открыто: {Path.GetFileName(path)} · {image.Width} × {image.Height}";
         }
         catch (Exception exception)
         {

@@ -199,7 +199,7 @@
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Оригинал" Classes="cardTitle" />
-                <TextBlock Grid.Column="1" Text="256 × 256" Classes="cardMeta" />
+                <TextBlock Grid.Column="1" Text="{Binding ImageSizeText}" Classes="cardMeta" />
               </Grid>
               <Border Grid.Row="1"
                       Background="#0B0C11"
@@ -218,7 +218,8 @@
                          Stretch="Uniform" />
                   <controls:SelectionOverlay Name="SelectionOverlay"
                                              Selection="{Binding Selection}"
-                                             SourceSize="256"
+                                             SourceWidth="{Binding ImageWidth}"
+                                             SourceHeight="{Binding ImageHeight}"
                                              IsHitTestVisible="False" />
                 </Panel>
               </Border>

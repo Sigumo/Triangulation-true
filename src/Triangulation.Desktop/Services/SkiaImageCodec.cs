@@ -5,20 +5,22 @@ namespace Triangulation.Desktop.Services;
 
 /// <summary>
 /// Cross-platform image loading/saving via SkiaSharp, the same native stack Avalonia uses.
-/// Loaded images are stretched to the fixed working size, matching the legacy
-/// <c>new Bitmap(bitmap, 256x256)</c> behaviour.
+/// The longest side is scaled to the requested size and the other side follows the
+/// original aspect ratio, so photos are no longer squashed into a square.
 /// </summary>
 public sealed class SkiaImageCodec : IImageCodec
 {
-    public PixelImage LoadNormalized(
+    public PixelImage LoadPreservingAspect(
         string path,
-        int width,
-        int height,
+        int maxSide,
         CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSide);
+
         using var decoded = SKBitmap.Decode(path)
             ?? throw new InvalidDataException($"Не удалось декодировать изображение \"{path}\".");
 
+        var (width, height) = CalculateTargetSize(decoded.Width, decoded.Height, maxSide);
         using var resized = new SKBitmap(
             new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
 
@@ -41,6 +43,29 @@ public sealed class SkiaImageCodec : IImageCodec
         }
 
         return result;
+    }
+
+    internal static (int Width, int Height) CalculateTargetSize(
+        int sourceWidth,
+        int sourceHeight,
+        int maxSide)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sourceWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sourceHeight);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSide);
+
+        if (sourceWidth >= sourceHeight)
+        {
+            var height = Math.Max(
+                1,
+                (int)Math.Round((double)sourceHeight * maxSide / sourceWidth, MidpointRounding.AwayFromZero));
+            return (maxSide, height);
+        }
+
+        var width = Math.Max(
+            1,
+            (int)Math.Round((double)sourceWidth * maxSide / sourceHeight, MidpointRounding.AwayFromZero));
+        return (width, maxSide);
     }
 
     public void Save(PixelImage image, string path)

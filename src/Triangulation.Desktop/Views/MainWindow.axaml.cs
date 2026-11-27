@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Triangulation.Desktop.Controls;
 using Triangulation.Desktop.Services;
 using Triangulation.Desktop.ViewModels;
 using PixelRect = Triangulation.Core.PixelRect;
@@ -46,7 +47,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!TryMapToSource(e.GetPosition(OriginalSurface), out var x, out var y))
+        if (!TryMapToSource(e.GetPosition(OriginalSurface), out var x, out var y, clampToImage: false))
         {
             return;
         }
@@ -66,7 +67,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!TryMapToSource(e.GetPosition(OriginalSurface), out var x, out var y))
+        if (!TryMapToSource(e.GetPosition(OriginalSurface), out var x, out var y, clampToImage: true))
         {
             return;
         }
@@ -119,20 +120,18 @@ public partial class MainWindow : Window
         _hasDragSelection = false;
     }
 
-    private bool TryMapToSource(Point point, out int x, out int y)
+    private bool TryMapToSource(Point point, out int x, out int y, bool clampToImage)
     {
-        var bounds = OriginalSurface.Bounds;
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            x = 0;
-            y = 0;
-            return false;
-        }
+        x = 0;
+        y = 0;
 
-        var scaleX = MainViewModel.WorkSize / bounds.Width;
-        var scaleY = MainViewModel.WorkSize / bounds.Height;
-        x = Math.Clamp((int)(point.X * scaleX), 0, MainViewModel.WorkSize - 1);
-        y = Math.Clamp((int)(point.Y * scaleY), 0, MainViewModel.WorkSize - 1);
-        return true;
+        return ImageGeometry.TryMapPoint(
+            point,
+            OriginalSurface.Bounds.Size,
+            _viewModel.ImageWidth,
+            _viewModel.ImageHeight,
+            clampToImage,
+            out x,
+            out y);
     }
 }

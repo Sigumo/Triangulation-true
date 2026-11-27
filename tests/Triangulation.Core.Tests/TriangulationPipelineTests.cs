@@ -67,6 +67,25 @@ public class TriangulationPipelineTests
     }
 
     [Fact]
+    public void NonSquareImage_IsProcessedAtItsOwnDimensions()
+    {
+        var source = TestImages.ColoredPattern(41, 19);
+        var pipeline = new TriangulationPipeline();
+
+        var result = pipeline.Triangulate(source, new TriangulationOptions { BrightnessThreshold = 8 });
+
+        Assert.Equal(41, result.Subdivision.WorkingImage.Width);
+        Assert.Equal(19, result.Subdivision.WorkingImage.Height);
+        Assert.Equal(41, result.TriangulatedImage.Width);
+        Assert.Equal(19, result.TriangulatedImage.Height);
+        Assert.All(result.Mesh.Vertices, vertex =>
+        {
+            Assert.InRange(vertex.X, 0, 40);
+            Assert.InRange(vertex.Y, 0, 18);
+        });
+    }
+
+    [Fact]
     public void Pipeline_IsDeterministic()
     {
         var source = TestImages.ColoredPattern(48, 48);

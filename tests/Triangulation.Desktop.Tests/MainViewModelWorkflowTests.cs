@@ -52,6 +52,21 @@ public sealed class MainViewModelWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_PreservesAspectRatioOfWideImage()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "wide.png");
+        _codec.Save(CreatePattern(160, 90), sourcePath);
+        var viewModel = CreateViewModel(sourcePath, Path.Combine(_tempDirectory, "result.png"), new RecordingNotifier());
+
+        await viewModel.OpenCommand.ExecuteAsync(null);
+
+        Assert.Equal(256, viewModel.ImageWidth);
+        Assert.Equal(144, viewModel.ImageHeight);
+        Assert.Equal("256 × 144", viewModel.ImageSizeText);
+        Assert.Contains("256 × 144", viewModel.Status);
+    }
+
+    [Fact]
     public async Task PartialSelection_IsAppliedAndCleared()
     {
         var sourcePath = Path.Combine(_tempDirectory, "source.png");
@@ -180,16 +195,18 @@ public sealed class MainViewModelWorkflowTests : IDisposable
             notifier,
             new NullBitmapFactory());
 
-    private static PixelImage CreatePattern(int size)
+    private static PixelImage CreatePattern(int size) => CreatePattern(size, size);
+
+    private static PixelImage CreatePattern(int width, int height)
     {
-        var image = new PixelImage(size, size);
-        for (var y = 0; y < size; y++)
+        var image = new PixelImage(width, height);
+        for (var y = 0; y < height; y++)
         {
-            for (var x = 0; x < size; x++)
+            for (var x = 0; x < width; x++)
             {
                 image[x, y] = new Rgb24(
-                    (byte)(x * 255 / Math.Max(1, size - 1)),
-                    (byte)(y * 255 / Math.Max(1, size - 1)),
+                    (byte)(x * 255 / Math.Max(1, width - 1)),
+                    (byte)(y * 255 / Math.Max(1, height - 1)),
                     (byte)(((x * 3) + (y * 5)) % 256));
             }
         }

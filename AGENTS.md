@@ -7,7 +7,7 @@ anything. If architecture or contracts change, update this file in the same iter
 
 Desktop app that:
 
-1. loads an image and normalizes it to a 256 × 256 working buffer;
+1. loads an image and scales its longest side to 256 px, preserving the aspect ratio;
 2. recursively splits the image into rectangles by brightness contrast;
 3. collects vertices (corners, brightness extremes, split-line pixels);
 4. builds **two** triangulations: the historical farthest-point heuristic and a real
@@ -146,13 +146,14 @@ These are behavior contracts; change them only deliberately, with tests and docs
 
 ## 8. UI contracts
 
-- Working size 256 × 256; preview cards are fixed-size, laid out in a 4 × 2 grid.
+- Longest side of the working image is 256 px; the other side follows the source aspect ratio (16:9 -> 256 x 144). Preview cards are fixed-size and letterbox non-square images, laid out in a 4 x 2 grid.
 - Cards: original, fragment, subdivision mesh, points, legacy triangulation, Delaunay
   triangulation, legacy painting, Delaunay painting.
 - The same **Triangulate** action computes both triangulations; the same **Paint** action
   paints both. Separate Save buttons export the Delaunay and legacy results.
-- Fragment selection is drag-based; `SelectionOverlay` draws the frame; the fragment
-  preview updates on pointer release.
+- Fragment selection is drag-based; `SelectionOverlay` and `ImageGeometry` use the same
+  letterboxed image rectangle for drawing and pointer mapping; the fragment preview updates
+  on pointer release.
 - Brightness threshold is `NumericUpDown` 1..256, default 100. Its tooltip/description must
   state the range and the speed/detail tradeoff.
 - Long operations run in `Task.Run`; `IsBusy` disables commands and parameters and shows
@@ -166,7 +167,8 @@ These are behavior contracts; change them only deliberately, with tests and docs
   `IFileDialogService`, `IBitmapFactory`, and `IUserNotifier`; no display required.
 - Required pipeline invariants: vertex colours match source coordinates; vertices stay
   inside the selection; edge/triangle indices are valid; repeated runs are deterministic;
-  cancellation is observed.
+  cancellation is observed; non-square input preserves its aspect ratio and dimensions
+  through the codec, view-model, subdivision and rendering.
 - Delaunay tests must cover empty circumcircles, full point usage, planar grid counts,
   collinear sets, duplicates, and determinism.
 - Do not weaken assertions to make a broken test pass; fix the cause.
