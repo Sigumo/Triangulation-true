@@ -65,8 +65,15 @@ public sealed class TriangulationPipeline
         PixelImage source,
         TriangulationOptions options,
         CancellationToken cancellationToken = default)
+        => Triangulate(Subdivide(source, options, cancellationToken), cancellationToken);
+
+    /// <summary>Triangulates an existing subdivision snapshot (e.g. with another algorithm).</summary>
+    public TriangulationResult Triangulate(
+        SubdivisionSnapshot subdivision,
+        CancellationToken cancellationToken = default)
     {
-        var subdivision = Subdivide(source, options, cancellationToken);
+        ArgumentNullException.ThrowIfNull(subdivision);
+
         var mesh = _triangulator.Triangulate(subdivision.Vertices, cancellationToken);
         var triangulatedImage = TriangulationRenderer.RenderEdges(
             subdivision.WorkingImage.Width,

@@ -85,6 +85,28 @@ public class FarthestPointTriangulatorTests
     }
 
     [Fact]
+    public void LegacyGrid_CanExceedPlanarTriangulationLimits()
+    {
+        // Documents the known non-Delaunay behaviour of the historical heuristic:
+        // for 36 grid points the planar maximum is 85 edges / 50 triangles, but the
+        // heuristic creates overlapping cliques and exceeds both limits.
+        var vertices = new List<Vertex>();
+        for (var y = 0; y < 6; y++)
+        {
+            for (var x = 0; x < 6; x++)
+            {
+                vertices.Add(V(28 + (x * 40), 28 + (y * 40)));
+            }
+        }
+
+        var mesh = new FarthestPointTriangulator().Triangulate(vertices);
+
+        Assert.True(
+            mesh.Edges.Count > 85 || mesh.Triangles.Count > 50,
+            $"Expected legacy output to exceed planar limits, got {mesh.Edges.Count} edges / {mesh.Triangles.Count} triangles.");
+    }
+
+    [Fact]
     public void CollinearVertices_DoNotCrash()
     {
         var vertices = new[] { V(0, 0), V(10, 0), V(20, 0), V(30, 0) };

@@ -1,65 +1,56 @@
 # AGENTS.md
 
-Правила для людей и AI-агентов, работающих с этим репозиторием. Читать перед любыми
-изменениями. Если архитектура или договорённости меняются — обновить этот файл в том же
-изменении.
+Rules for humans and AI agents working in this repository. Read this before changing
+anything. If architecture or contracts change, update this file in the same iteration.
 
-## 1. Что это за проект
+## 1. Project purpose
 
-Настольное приложение, которое:
+Desktop app that:
 
-1. загружает изображение и приводит его к рабочему размеру 256 × 256;
-2. адаптивно разбивает изображение на прямоугольники по перепаду яркости;
-3. собирает вершины (углы, экстремумы яркости, точки на линиях разбиения);
-4. строит по вершинам триангуляционную сетку;
-5. закрашивает треугольники градиентом по цветам вершин (обратная покраска);
-6. сохраняет результат в PNG/JPEG/BMP.
+1. loads an image and normalizes it to a 256 × 256 working buffer;
+2. recursively splits the image into rectangles by brightness contrast;
+3. collects vertices (corners, brightness extremes, split-line pixels);
+4. builds **two** triangulations: the historical farthest-point heuristic and a real
+   Delaunay triangulation;
+5. paints both triangulations with a barycentric gradient;
+6. saves either result as PNG/JPEG/BMP.
 
-Историческая WinForms-версия лежит в `legacy/` **только как эталон поведения**. Новый
-код пишется только в `src/`.
+The original WinForms sources live in `legacy/` only as a behaviour reference. New code
+belongs in `src/`.
 
-## 2. Карта репозитория и зависимости
-
-```text
-src/Triangulation.Core        — вся математика и обработка изображений, без UI
-src/Triangulation.Desktop     — Avalonia 12, MVVM, файловые диалоги, SkiaSharp
-tests/Triangulation.Core.Tests    — модульные и инвариантные тесты ядра
-tests/Triangulation.Desktop.Tests — сценарные тесты ViewModel с поддельными сервисами
-legacy/Triangulation.WinForms — старый WinForms-код, НЕ собирается и НЕ входит в solution
-docs/                         — изображения для README и документации
-```
-
-Направление зависимостей строго такое:
+## 2. Repository map and dependency direction
 
 ```text
-Desktop ──► Core
-Tests   ──► Desktop ──► Core
+src/Triangulation.Core        - image buffers, subdivision, both triangulators, rendering
+src/Triangulation.Desktop     - Avalonia 12 MVVM app, dialogs, SkiaSharp image IO
+tests/Triangulation.Core.Tests    - core unit/invariant tests
+tests/Triangulation.Desktop.Tests - end-to-end ViewModel tests with fake services
+legacy/Triangulation.WinForms - old WinForms code, NOT built, NOT in the solution
+docs/                         - documentation images
 ```
 
-`Triangulation.Core` **не должен** ссылаться на Avalonia, SkiaSharp, `System.Drawing`,
-файловый ввод-вывод, диалоги, `Application`, `Environment.Exit` и т. п. Ядро должно
-собираться и тестироваться без графической среды.
+Dependencies are strictly `Desktop -> Core`; tests may reference both. `Core` must not
+reference Avalonia, SkiaSharp, `System.Drawing`, file IO, dialogs, `Application`, or
+`Environment.Exit`. It must build and test without a display.
 
-`Triangulation.Desktop` — единственное место, где допустимы UI-фреймворк, работа с
-окнами, диалогами, буфером обмена и преобразование `PixelImage` в `Bitmap`.
+`Desktop` is the only place for UI framework, windows, dialogs, and `PixelImage` to
+`Bitmap` conversion.
 
-`legacy/` не трогать, не переносить в него новый код, не добавлять в `Triangulation.slnx`.
-Единственное допустимое изменение — обновление `legacy/README.md`.
+`legacy/` is read-only except for `legacy/README.md`. Do not add it to
+`Triangulation.slnx`, do not build it, do not "fix" it.
 
-## 3. Технологии и версии
+## 3. Stack
 
-- .NET 11 (`net11.0`), C# latest, nullable, implicit usings.
-- Avalonia 12.2 + Fluent2, CommunityToolkit.Mvvm 8.4 (partial properties, `[RelayCommand]`).
-- SkiaSharp 3.119 — только в Desktop, для загрузки/сохранения изображений.
+- .NET 11 (`net11.0`), latest C#, nullable, implicit usings, warnings as errors.
+- Avalonia 12.2 + Fluent2; CommunityToolkit.Mvvm 8.4 (partial properties and relay commands).
+- SkiaSharp 3.119 only in Desktop for image loading/saving.
 - xUnit 2.9.3, `Microsoft.NET.Test.Sdk`.
-- Централизованное управление пакетами: `Directory.Packages.props`; версии **не**
-  прописываются в `*.csproj`.
-- Формат решения — современный `Triangulation.slnx`.
-- `global.json` фиксирует SDK 11.0.100 с `rollForward: latestFeature`.
+- Central Package Management (`Directory.Packages.props`); never put versions in `*.csproj`.
+- Solution file is `Triangulation.slnx`; SDK is pinned by `global.json`.
 
-## 4. Команды
+## 4. Commands
 
-Все команды выполняются из корня репозитория:
+Run from the repository root:
 
 ```bash
 dotnet restore Triangulation.slnx
@@ -69,133 +60,125 @@ dotnet format Triangulation.slnx --verify-no-changes
 dotnet run --project src/Triangulation.Desktop
 ```
 
-Если окружение (sandbox/CI) не даёт писать в `~/.dotnet` и `~/.nuget`, использовать
-локальные кэши:
+If the environment cannot write to `~/.dotnet`/`~/.nuget`, use local caches:
 
 ```bash
 export DOTNET_CLI_HOME="$PWD/.dotnet-home"
 export NUGET_PACKAGES="$PWD/.nuget-packages"
 ```
 
-Эти каталоги уже в `.gitignore`. Не коммитить `bin/`, `obj/`, `.dotnet-home/`,
-`.nuget-packages/`, `.scratch/`, `TestResults/`, `*.user`.
+Those directories are git-ignored. Never commit `bin/`, `obj/`, `.dotnet-home/`,
+`.nuget-packages/`, `.scratch/`, `TestResults/`, or `*.user`.
 
-Перед финальным ответом/коммитом обязательно:
+Before ending an iteration: build without warnings, run all tests, and run
+`dotnet format ... --verify-no-changes`. If UI changed, verify the full workflow and
+update `docs/ui.png`.
 
-1. `dotnet build Triangulation.slnx` — без предупреждений и ошибок;
-2. `dotnet test Triangulation.slnx` — все тесты зелёные;
-3. ручная проверка полного сценария (открыть → разбить → триангуляция → раскрасить →
-   сохранить), если менялся UI.
+## 5. Git policy
 
-## 5. Правила алгоритма и совместимости
+- **Commit after each completed iteration** with a meaningful, self-contained message.
+- Do **not** push unless explicitly asked.
+- Do not rewrite history or force-push.
+- One commit = one logical change; keep docs/tests in the same commit as behaviour.
+- Do not commit secrets, build caches, or unrelated binaries. `docs/*.png`,
+  `Assets/*.png`, and `Assets/*.ico` are allowed.
 
-Это миграция, а не повод молча «улучшить» математику. Следующие детали являются
-частью поведения и меняются только осознанно, с тестами и записью в README:
+## 6. Algorithm contracts
 
-- **Яркость:** ровно `(11 * B + 30 * R + 59 * G) / 100`, причём деление целочисленное
-  (как в старом коде). Не заменять на `0.299/0.587/0.114` с плавающей точкой.
-- **Порядок разбиения:** сначала вертикальное деление, затем горизонтальное; левая
-  половина обрабатывается раньше правой, верхняя — раньше нижней.
-- **Порог:** допустимый диапазон 1..256. Ноль запрещён, иначе изображение дробится до
-  предельного размера и приложение зависает.
-- **Точки на линиях:** добавляются только когда обе рассматриваемые стороны не больше
-  2 пикселей (это странное условие из старого кода сохранено намеренно).
-- **Экстремумы яркости:** для «плоских» прямоугольников добавляются реальные координаты
-  минимума и максимума. В старом коде там ошибочно использовалась точка `(0, 0)` —
-  это исправлено, не возвращать.
-- **Удаление почти совпадающих вершин:** расстояние Чебышёва меньше 2 пикселей,
-  сохраняется первая вершина. Старый алгоритм удалял элементы из списка во время
-  итерации; это исправлено.
-- **Выделение фрагмента:** пиксели вне выделения становятся белыми, вершины вне
-  выделения отбрасываются. Краевые вершины срезаются, если выделение не совпадает с
-  границей изображения (правила `trimTopOrLeft` / `trimBottomOrRight`).
-- **Триангулятор:** `FarthestPointTriangulator` — точный порт эвристики «самый дальний
-  угол». Это **не** триангуляция Делоне, несмотря на историческое название в UI.
-  Не переименовывать и не утверждать обратное в коде/документации. Точка расширения —
-  `ITriangulator` (см. `TriangulationPipeline`); настоящий Delaunay можно добавить
-  отдельным классом, с тестами на пустую описанную окружность и сравнением покрытия.
-- **Порядок обхода и детерминизм:** результат должен быть детерминированным для
-  одинакового входа. Не добавлять случайность, хеш-порядок, параллельные гонки.
-- **Предохранитель:** у триангулятора есть лимит шагов (`Truncated`). Не убирать его
-  без замены на другую гарантию завершения.
+These are behavior contracts; change them only deliberately, with tests and docs.
 
-Любое изменение этих правил — отдельная задача: обновить тесты, README, этот файл и
-явно указать пользователю на изменение визуального результата.
+### Subdivision
 
-## 6. Правила кода
+- Brightness is exactly `(11 * B + 30 * R + 59 * G) / 100` with **integer division**.
+- Split vertically first, then horizontally; left before right, top before bottom.
+- Threshold range is **1..256**. Zero is rejected to avoid splitting to zero-sized cells.
+- Split-line vertices are added only when both relevant dimensions are ≤ 2 (legacy quirk,
+  preserved on purpose).
+- Extremes of flat rectangles use real min/max coordinates. The legacy `(0, 0)` bug must
+  not return.
+- Near-duplicate removal uses Chebyshev distance < 2 and keeps the first vertex. Do not
+  reintroduce in-place list mutation.
+- Selection processing: pixels outside the selection become white; vertices outside are
+  dropped; border trimming follows `trimTopOrLeft` / `trimBottomOrRight`.
 
-- File-scoped namespaces, одна публичная сущность на файл (мелкие связанные типы
-  допустимы рядом), `record`/`readonly record struct` для значений.
-- Включать `CancellationToken` в длинные циклы и проверять его в разбиении,
-  триангуляции и покраске. Не блокировать UI-поток: только `await`, без `.Result`,
-  `.Wait()` и `Thread.Sleep`.
-- Не использовать `GC.Collect()` (в старом коде он был вместо управления памятью).
-- Не хранить доменные данные в `static`-полях. `PixelImage` — изменяемый буфер, но
-  после передачи в пайплайн считается входным снимком; не мутировать его из UI-потока
-  во время фоновой операции.
-- Публичные методы ядра валидируют аргументы и бросают понятные исключения
-  (`ArgumentNullException`, `ArgumentOutOfRangeException`).
-- Не подавлять предупреждения анализаторов без комментария. `TreatWarningsAsErrors`
-  включён; сборка должна быть чистой.
-- Для UI использовать MVVM: состояние и команды — в `MainViewModel`; code-behind — только
-  для того, что действительно относится к представлению (координаты указателя, настройка
-  overlay, подписка на закрытие окна).
-- Не тащить `System.Drawing` даже в Desktop: для изображений есть `PixelImage` +
-  SkiaSharp + `Avalonia.Media.Imaging`.
-- Пользовательские строки — на русском (как в текущем UI). Идентификаторы, имена типов и
-  комментарии в коде — на английском, чтобы код оставался единообразным.
-- Все изображения для предпросмотра конвертируются через `IBitmapFactory`; не вызывать
-  `BitmapConverter` напрямую из ViewModel, чтобы сценарии тестировались без дисплея.
+### Legacy triangulation
 
-## 7. UI/UX-договорённости
+- `FarthestPointTriangulator` is a faithful port of the historical greedy "farthest
+  angle" heuristic. It is **not** Delaunay: it has no empty-circumcircle guarantee, can
+  produce crossing/overlapping triangles, can exceed planar edge/triangle limits, and can
+  stop early with a sparse mesh.
+- Preserve it as a comparison baseline. Do not silently replace it with Delaunay, and do
+  not describe it as a correct Delaunay triangulator.
 
-- Рабочий размер — 256 × 256; предпросмотры фиксированные, сетка 3 × 2.
-- Выделение фрагмента — протягивание мышью по оригиналу; рамка рисуется
-  `SelectionOverlay`; фрагмент обновляется после отпускания кнопки.
-- Порог яркости — `NumericUpDown` 1..256, значение по умолчанию 100.
-- Долгие операции (загрузка, разбиение, триангуляция, покраска, сохранение) выполняются
-  в `Task.Run`; на время операции `IsBusy = true`, команды и параметры блокируются,
-  в статус-баре показывается неопределённый прогресс.
-- Ошибки показывать через `IUserNotifier` (модальный `MessageDialog`) и дублировать
-  кратким текстом в статус-баре. Не использовать `MessageBox` из WinForms.
-- Файловые диалоги — только через `IFileDialogService` (Avalonia StorageProvider).
-  Не собирать пути вручную и не открывать файлы без обработки ошибок.
-- Статус-бар — единственное место для «что сейчас происходит»; не оставлять
-  пользователя без обратной связи после нажатия кнопки.
+### Real Delaunay
 
-## 8. Тесты
+- `DelaunayTriangulator` implements Bowyer–Watson with exact `Int128` in-circle/orientation
+  predicates. Duplicate positions are ignored; all-collinear input produces no triangles.
+- Every triangle must satisfy the empty-circumcircle property. For general-position input
+  every point must be used. Preserve determinism (index sorting, no hash-order output).
+- Any change to predicates, super-triangle construction, or cavity handling needs tests
+  for random points, square grids, collinear sets, duplicates, determinism, and cancellation.
 
-- Новое поведение ядра покрывать тестами в `tests/Triangulation.Core.Tests`.
-- Сценарные изменения ViewModel — в `tests/Triangulation.Desktop.Tests` с поддельными
-  `IFileDialogService`, `IBitmapFactory`, `IUserNotifier`; тесты не должны требовать
-  графического дисплея.
-- Обязательные инварианты для изменений пайплайна:
-  - все индексы рёбер/треугольников в границах;
-  - цвета вершин совпадают с исходным изображением в их координатах;
-  - вершины не выходят за выделение;
-  - повторный запуск на том же входе даёт тот же результат;
-  - отмена (`CancellationToken`) действительно прерывает работу.
-- Не писать тесты, которые проверяют только «не бросило исключение», если можно
-  проверить координаты, количество или цвет.
-- При падении теста исправлять причину, а не ослаблять утверждение.
+### Rendering
 
-## 9. Git и коммуникация
+- Edge lines use the deterministic Bresenham rasterizer.
+- Painting uses barycentric interpolation of vertex colours; it approximates the legacy
+  GDI+ `PathGradientBrush` and is intentionally done in Core for cross-platform output.
+- Do not move painting into Avalonia drawing primitives without visual regression tests.
 
-- Не коммитить и не пушить без явной просьбы пользователя.
-- Не переписывать историю, не делать force-push.
-- Коммиты — осмысленные, на русском или английском, в повелительном наклонении
-  (`Add Avalonia UI`, `Extract triangulation core`). Один коммит — одна логическая
-  причина.
-- Не добавлять бинарники, кроме необходимых ресурсов (`Assets/*.png`, `*.ico`,
-  изображения в `docs/`).
-- Перед ответом показывать пользователю: что изменено, как проверено, что осталось
-  известным ограничением. Не приукрашивать: если алгоритм не Delaunay — так и писать.
+## 7. Code rules
 
-## 10. Definition of done для задачи
+- File-scoped namespaces; one primary public type per file (small related helpers may share it); records/readonly structs for values.
+- `CancellationToken` in long loops (subdivision, triangulation, painting, decode).
+- Async all the way: no `.Result`, `.Wait()`, `Thread.Sleep`, or blocking UI calls.
+- Never use `GC.Collect()`.
+- No mutable static/domain state. `PixelImage` is mutable but treated as an input snapshot
+  once handed to the pipeline; never mutate it from the UI thread during background work.
+- Public core APIs validate arguments and throw specific exceptions.
+- Keep the build warning-free; do not suppress analyzers without a comment.
+- MVVM: state and commands live in `MainViewModel`; code-behind only handles view concerns
+  (pointer coordinates, overlay wiring, window events).
+- No `System.Drawing` anywhere, including Desktop.
+- UI strings are Russian; code identifiers and comments are English.
+- All preview conversions go through `IBitmapFactory`; do not call `BitmapConverter`
+  directly from the ViewModel.
+- Keep template/UI text consistent with the actual algorithm (legacy vs Delaunay).
 
-- [ ] Собран `Triangulation.slnx` без предупреждений.
-- [ ] Все тесты зелёные.
-- [ ] Полный сценарий UI проверен (или явно указано, почему нет дисплея).
-- [ ] Обновлены README/AGENTS, если поменялись поведение, архитектура или команды.
-- [ ] В `legacy/` не появилось новых изменений.
-- [ ] `git status` не содержит случайных файлов, кэшей и секретов.
+## 8. UI contracts
+
+- Working size 256 × 256; preview cards are fixed-size, laid out in a 4 × 2 grid.
+- Cards: original, fragment, subdivision mesh, points, legacy triangulation, Delaunay
+  triangulation, legacy painting, Delaunay painting.
+- The same **Triangulate** action computes both triangulations; the same **Paint** action
+  paints both. Separate Save buttons export the Delaunay and legacy results.
+- Fragment selection is drag-based; `SelectionOverlay` draws the frame; the fragment
+  preview updates on pointer release.
+- Brightness threshold is `NumericUpDown` 1..256, default 100. Its tooltip/description must
+  state the range and the speed/detail tradeoff.
+- Long operations run in `Task.Run`; `IsBusy` disables commands and parameters and shows
+  the status-bar progress. Show errors via `IUserNotifier`, not `MessageBox`.
+- File dialogs only through `IFileDialogService`.
+
+## 9. Tests
+
+- New core behavior goes to `tests/Triangulation.Core.Tests`.
+- ViewModel scenarios go to `tests/Triangulation.Desktop.Tests` using fake
+  `IFileDialogService`, `IBitmapFactory`, and `IUserNotifier`; no display required.
+- Required pipeline invariants: vertex colours match source coordinates; vertices stay
+  inside the selection; edge/triangle indices are valid; repeated runs are deterministic;
+  cancellation is observed.
+- Delaunay tests must cover empty circumcircles, full point usage, planar grid counts,
+  collinear sets, duplicates, and determinism.
+- Do not weaken assertions to make a broken test pass; fix the cause.
+- Keep `README.md` test counts and algorithm explanation current.
+
+## 10. Definition of done
+
+- [ ] `dotnet build Triangulation.slnx` has 0 warnings/errors.
+- [ ] `dotnet test Triangulation.slnx` is green.
+- [ ] `dotnet format Triangulation.slnx --verify-no-changes` passes.
+- [ ] Full UI workflow checked (or a documented reason why not).
+- [ ] README/AGENTS/docs updated when behavior, UI, or commands changed.
+- [ ] `legacy/` untouched.
+- [ ] Meaningful commit created; nothing pushed.
+- [ ] `git status` clean.

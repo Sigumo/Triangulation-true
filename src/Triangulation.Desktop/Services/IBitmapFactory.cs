@@ -13,3 +13,9 @@ public sealed class AvaloniaBitmapFactory : IBitmapFactory
 {
     public Bitmap? Create(PixelImage image) => BitmapConverter.ToBitmap(image);
 }
+
+public static class BitmapFactoryExtensions
+{
+    public static Bitmap? CreateIfNotNull(this IBitmapFactory factory, PixelImage? image)
+        => image is null ? null : factory.Create(image);
+}

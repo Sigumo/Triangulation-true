@@ -14,26 +14,33 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly IImageCodec _imageCodec;
     private readonly IUserNotifier _userNotifier;
     private readonly IBitmapFactory _bitmapFactory;
-    private readonly TriangulationPipeline _pipeline;
+    private readonly TriangulationPipeline _subdivisionPipeline;
+    private readonly TriangulationPipeline _legacyPipeline;
+    private readonly TriangulationPipeline _delaunayPipeline;
 
     private PixelImage? _source;
-    private PixelImage? _painted;
+    private PixelImage? _legacyPainted;
+    private PixelImage? _delaunayPainted;
     private PixelRect? _selection;
     private SubdivisionSnapshot? _snapshot;
-    private TriangulationResult? _result;
+    private TriangulationResult? _legacyResult;
+    private TriangulationResult? _delaunayResult;
 
     public MainViewModel(
         IFileDialogService fileDialogs,
         IImageCodec imageCodec,
         IUserNotifier userNotifier,
         IBitmapFactory bitmapFactory,
-        TriangulationPipeline? pipeline = null)
+        ITriangulator? legacyTriangulator = null,
+        ITriangulator? delaunayTriangulator = null)
     {
         _fileDialogs = fileDialogs;
         _imageCodec = imageCodec;
         _userNotifier = userNotifier;
         _bitmapFactory = bitmapFactory;
-        _pipeline = pipeline ?? new TriangulationPipeline();
+        _subdivisionPipeline = new TriangulationPipeline();
+        _legacyPipeline = new TriangulationPipeline(legacyTriangulator ?? new FarthestPointTriangulator());
+        _delaunayPipeline = new TriangulationPipeline(delaunayTriangulator ?? new DelaunayTriangulator());
     }
 
     [ObservableProperty]
@@ -49,10 +56,16 @@ public sealed partial class MainViewModel : ViewModelBase
     public partial Bitmap? PointsImage { get; set; }
 
     [ObservableProperty]
-    public partial Bitmap? TriangulatedImage { get; set; }
+    public partial Bitmap? LegacyTriangulatedImage { get; set; }
 
     [ObservableProperty]
-    public partial Bitmap? PaintedImage { get; set; }
+    public partial Bitmap? DelaunayTriangulatedImage { get; set; }
+
+    [ObservableProperty]
+    public partial Bitmap? LegacyPaintedImage { get; set; }
+
+    [ObservableProperty]
+    public partial Bitmap? DelaunayPaintedImage { get; set; }
 
     [ObservableProperty]
     public partial int BrightnessThreshold { get; set; } = 100;
@@ -86,10 +99,10 @@ public sealed partial class MainViewModel : ViewModelBase
                 ? $"Выделено: {selection.Width} × {selection.Height} px"
                 : "Всё изображение";
 
-            if (_snapshot is not null || _result is not null)
+            if (_snapshot is not null || _legacyResult is not null || _delaunayResult is not null)
             {
                 ClearDerived();
-                Status = "Выделение изменено. Запустите разбиение или триангуляцию заново.";
+                Status = "Выделение изменено. Запустите триангуляцию заново.";
             }
         }
     }
@@ -102,7 +115,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     partial void OnBrightnessThresholdChanged(int value)
     {
-        if (IsBusy || (_snapshot is null && _result is null))
+        if (IsBusy || (_snapshot is null && _legacyResult is null && _delaunayResult is null))
         {
             return;
         }
@@ -190,37 +203,11 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanSave))]
-    private async Task SaveAsync()
-    {
-        if (_painted is null)
-        {
-            return;
-        }
+    [RelayCommand(CanExecute = nameof(CanSaveDelaunay))]
+    private Task SaveDelaunayAsync() => SavePaintedAsync(_delaunayPainted, "Делоне");
 
-        var path = await _fileDialogs.PickSaveImageAsync();
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        IsBusy = true;
-        Status = "Сохранение результата…";
-        try
-        {
-            await Task.Run(() => _imageCodec.Save(_painted, path));
-            Status = $"Сохранено: {Path.GetFileName(path)}";
-        }
-        catch (Exception exception)
-        {
-            await ShowErrorAsync("Не удалось сохранить изображение", exception);
-        }
-        finally
-        {
-            IsBusy = false;
-            NotifyCommandStates();
-        }
-    }
+    [RelayCommand(CanExecute = nameof(CanSaveLegacy))]
+    private Task SaveLegacyAsync() => SavePaintedAsync(_legacyPainted, "легаси");
 
     [RelayCommand(CanExecute = nameof(CanProcess))]
     private async Task DivideAsync()
@@ -235,16 +222,20 @@ public sealed partial class MainViewModel : ViewModelBase
         Status = "Разбиение изображения…";
         try
         {
-            var snapshot = await Task.Run(() => _pipeline.Subdivide(_source, options));
+            var snapshot = await Task.Run(() => _subdivisionPipeline.Subdivide(_source, options));
 
             _snapshot = snapshot;
-            _result = null;
-            _painted = null;
+            _legacyResult = null;
+            _delaunayResult = null;
+            _legacyPainted = null;
+            _delaunayPainted = null;
             MeshImage = _bitmapFactory.Create(snapshot.SubdivisionImage);
             PointsImage = _bitmapFactory.Create(snapshot.PointsImage);
             FragmentImage = _bitmapFactory.Create(snapshot.WorkingImage);
-            TriangulatedImage = null;
-            PaintedImage = null;
+            LegacyTriangulatedImage = null;
+            DelaunayTriangulatedImage = null;
+            LegacyPaintedImage = null;
+            DelaunayPaintedImage = null;
             StatsText = $"{snapshot.Vertices.Count} точек";
             Status = $"Разбиение готово: {snapshot.Vertices.Count} точек. Запустите триангуляцию.";
         }
@@ -273,26 +264,37 @@ public sealed partial class MainViewModel : ViewModelBase
 
         var options = BuildOptions();
         IsBusy = true;
-        Status = "Построение триангуляции…";
+        Status = "Триангуляция двумя алгоритмами…";
         try
         {
-            var result = await Task.Run(() => _pipeline.Triangulate(_source, options));
+            var result = await Task.Run(() =>
+            {
+                var snapshot = _subdivisionPipeline.Subdivide(_source, options);
+                var legacy = _legacyPipeline.Triangulate(snapshot);
+                var delaunay = _delaunayPipeline.Triangulate(snapshot);
+                return (Snapshot: snapshot, Legacy: legacy, Delaunay: delaunay);
+            });
 
-            _snapshot = result.Subdivision;
-            _result = result;
-            _painted = null;
-            MeshImage = _bitmapFactory.Create(result.Subdivision.SubdivisionImage);
-            PointsImage = _bitmapFactory.Create(result.Subdivision.PointsImage);
-            FragmentImage = _bitmapFactory.Create(result.Subdivision.WorkingImage);
-            TriangulatedImage = _bitmapFactory.Create(result.TriangulatedImage);
-            PaintedImage = null;
-            StatsText = $"{result.Mesh.Vertices.Count} точек · {result.Mesh.Edges.Count} рёбер · {result.Mesh.Triangles.Count} треугольников";
-
-            Status = result.Mesh.Vertices.Count < 3
+            _snapshot = result.Snapshot;
+            _legacyResult = result.Legacy;
+            _delaunayResult = result.Delaunay;
+            _legacyPainted = null;
+            _delaunayPainted = null;
+            MeshImage = _bitmapFactory.Create(result.Snapshot.SubdivisionImage);
+            PointsImage = _bitmapFactory.Create(result.Snapshot.PointsImage);
+            FragmentImage = _bitmapFactory.Create(result.Snapshot.WorkingImage);
+            LegacyTriangulatedImage = _bitmapFactory.Create(result.Legacy.TriangulatedImage);
+            DelaunayTriangulatedImage = _bitmapFactory.Create(result.Delaunay.TriangulatedImage);
+            LegacyPaintedImage = null;
+            DelaunayPaintedImage = null;
+            StatsText = BuildStats(result.Snapshot, result.Legacy, result.Delaunay);
+            var legacyTriangles = result.Legacy.Mesh.Triangles.Count;
+            var delaunayTriangles = result.Delaunay.Mesh.Triangles.Count;
+            Status = result.Snapshot.Vertices.Count < 3 || (legacyTriangles == 0 && delaunayTriangles == 0)
                 ? "Недостаточно точек для триангуляции. Попробуйте другой порог яркости."
-                : result.Mesh.Truncated
+                : result.Legacy.Mesh.Truncated || result.Delaunay.Mesh.Truncated
                     ? "Триангуляция остановлена предохранителем. Попробуйте увеличить порог яркости."
-                    : "Триангуляция готова. Теперь раскрасьте изображение.";
+                    : $"Триангуляция готова: легаси {legacyTriangles}, Делоне {delaunayTriangles} треугольников.";
         }
         catch (OperationCanceledException)
         {
@@ -312,29 +314,35 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanPaint))]
     private async Task PaintAsync()
     {
-        if (_result is null || _result.Mesh.Triangles.Count == 0)
+        var legacy = _legacyResult;
+        var delaunay = _delaunayResult;
+        if (!HasTriangles(legacy) && !HasTriangles(delaunay))
         {
             return;
         }
 
-        var result = _result;
         IsBusy = true;
-        Status = "Обратная покраска треугольников…";
+        Status = "Обратная покраска обоих результатов…";
         try
         {
-            var painted = await Task.Run(() => TriangulationRenderer.Paint(
-                result.TriangulatedImage,
-                result.Mesh.Vertices,
-                result.Mesh.Triangles));
+            var painted = await Task.Run(() => (
+                Legacy: PaintIfPossible(legacy),
+                Delaunay: PaintIfPossible(delaunay)));
 
-            if (!ReferenceEquals(_result, result))
+            if (!ReferenceEquals(_legacyResult, legacy) || !ReferenceEquals(_delaunayResult, delaunay))
             {
                 return;
             }
 
-            _painted = painted;
-            PaintedImage = _bitmapFactory.Create(painted);
-            Status = "Готово. Результат можно сохранить.";
+            _legacyPainted = painted.Legacy;
+            _delaunayPainted = painted.Delaunay;
+            LegacyPaintedImage = _bitmapFactory.CreateIfNotNull(painted.Legacy);
+            DelaunayPaintedImage = _bitmapFactory.CreateIfNotNull(painted.Delaunay);
+            Status = painted.Legacy is not null && painted.Delaunay is not null
+                ? "Готово. Оба результата раскрашены — сохраните нужный."
+                : painted.Legacy is not null
+                    ? "Готово: раскрашен только легаси-результат."
+                    : "Готово: раскрашен только результат Делоне.";
         }
         catch (OperationCanceledException)
         {
@@ -373,11 +381,13 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private bool CanOpen() => !IsBusy;
 
-    private bool CanSave() => _painted is not null && !IsBusy;
+    private bool CanSaveDelaunay() => _delaunayPainted is not null && !IsBusy;
+
+    private bool CanSaveLegacy() => _legacyPainted is not null && !IsBusy;
 
     private bool CanProcess() => _source is not null && !IsBusy;
 
-    private bool CanPaint() => !IsBusy && _result is not null && _result.Mesh.Triangles.Count > 0;
+    private bool CanPaint() => !IsBusy && (HasTriangles(_legacyResult) || HasTriangles(_delaunayResult));
 
     private bool CanClean() => !IsBusy;
 
@@ -387,18 +397,71 @@ public sealed partial class MainViewModel : ViewModelBase
         Selection = Selection,
     };
 
+    private async Task SavePaintedAsync(PixelImage? image, string label)
+    {
+        if (image is null)
+        {
+            return;
+        }
+
+        var path = await _fileDialogs.PickSaveImageAsync();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        Status = $"Сохранение результата {label}…";
+        try
+        {
+            await Task.Run(() => _imageCodec.Save(image, path));
+            Status = $"Сохранено ({label}): {Path.GetFileName(path)}";
+        }
+        catch (Exception exception)
+        {
+            await ShowErrorAsync("Не удалось сохранить изображение", exception);
+        }
+        finally
+        {
+            IsBusy = false;
+            NotifyCommandStates();
+        }
+    }
+
     private void ClearDerived()
     {
         _snapshot = null;
-        _result = null;
-        _painted = null;
+        _legacyResult = null;
+        _delaunayResult = null;
+        _legacyPainted = null;
+        _delaunayPainted = null;
         MeshImage = null;
         PointsImage = null;
-        TriangulatedImage = null;
-        PaintedImage = null;
+        LegacyTriangulatedImage = null;
+        DelaunayTriangulatedImage = null;
+        LegacyPaintedImage = null;
+        DelaunayPaintedImage = null;
         StatsText = "—";
         NotifyCommandStates();
     }
+
+    private static bool HasTriangles(TriangulationResult? result)
+        => result is not null && result.Mesh.Triangles.Count > 0;
+
+    private static PixelImage? PaintIfPossible(TriangulationResult? result)
+        => result is not null && result.Mesh.Triangles.Count > 0
+            ? TriangulationRenderer.Paint(result.TriangulatedImage, result.Mesh.Vertices, result.Mesh.Triangles)
+            : null;
+
+    private static string BuildStats(
+        SubdivisionSnapshot snapshot,
+        TriangulationResult legacy,
+        TriangulationResult delaunay)
+        => string.Join(
+            Environment.NewLine,
+            $"Точек: {snapshot.Vertices.Count}",
+            $"Легаси: {legacy.Mesh.Edges.Count} рёбер · {legacy.Mesh.Triangles.Count} треугольников",
+            $"Делоне: {delaunay.Mesh.Edges.Count} рёбер · {delaunay.Mesh.Triangles.Count} треугольников");
 
     private async Task ShowErrorAsync(string title, Exception exception)
     {
@@ -409,7 +472,8 @@ public sealed partial class MainViewModel : ViewModelBase
     private void NotifyCommandStates()
     {
         OpenCommand.NotifyCanExecuteChanged();
-        SaveCommand.NotifyCanExecuteChanged();
+        SaveDelaunayCommand.NotifyCanExecuteChanged();
+        SaveLegacyCommand.NotifyCanExecuteChanged();
         DivideCommand.NotifyCanExecuteChanged();
         TriangulateCommand.NotifyCanExecuteChanged();
         PaintCommand.NotifyCanExecuteChanged();

@@ -37,14 +37,15 @@ public sealed class MainViewModelWorkflowTests : IDisposable
         Assert.True(viewModel.TriangulateCommand.CanExecute(null));
 
         await viewModel.TriangulateCommand.ExecuteAsync(null);
-        Assert.Contains("треугольников", viewModel.StatsText);
+        Assert.Contains("Легаси:", viewModel.StatsText);
+        Assert.Contains("Делоне:", viewModel.StatsText);
         Assert.True(viewModel.PaintCommand.CanExecute(null));
 
         await viewModel.PaintCommand.ExecuteAsync(null);
         Assert.Contains("Готово", viewModel.Status);
-        Assert.True(viewModel.SaveCommand.CanExecute(null));
+        Assert.True(viewModel.SaveDelaunayCommand.CanExecute(null));
 
-        await viewModel.SaveCommand.ExecuteAsync(null);
+        await viewModel.SaveDelaunayCommand.ExecuteAsync(null);
         Assert.True(File.Exists(resultPath));
         Assert.Equal([137, 80, 78, 71, 13, 10, 26, 10], File.ReadAllBytes(resultPath)[..8]);
         Assert.Empty(notifier.Errors);
@@ -67,7 +68,8 @@ public sealed class MainViewModelWorkflowTests : IDisposable
         Assert.Contains("Фрагмент", viewModel.Status);
 
         await viewModel.TriangulateCommand.ExecuteAsync(null);
-        Assert.Contains("треугольников", viewModel.StatsText);
+        Assert.Contains("Легаси:", viewModel.StatsText);
+        Assert.Contains("Делоне:", viewModel.StatsText);
 
         viewModel.ClearSelectionCommand.Execute(null);
         Assert.Null(viewModel.Selection);
@@ -111,11 +113,49 @@ public sealed class MainViewModelWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task BothAlgorithms_CanBePaintedAndSavedSeparately()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "source.png");
+        var delaunayPath = Path.Combine(_tempDirectory, "delaunay.png");
+        var legacyPath = Path.Combine(_tempDirectory, "legacy.png");
+        _codec.Save(CreatePattern(128), sourcePath);
+
+        var notifier = new RecordingNotifier();
+        var viewModel = new MainViewModel(
+            new StubFileDialogService(sourcePath, delaunayPath, legacyPath),
+            new SkiaImageCodec(),
+            notifier,
+            new NullBitmapFactory());
+
+        await viewModel.OpenCommand.ExecuteAsync(null);
+        await viewModel.TriangulateCommand.ExecuteAsync(null);
+
+        Assert.Contains("Легаси:", viewModel.StatsText);
+        Assert.Contains("Делоне:", viewModel.StatsText);
+        Assert.True(viewModel.PaintCommand.CanExecute(null));
+
+        await viewModel.PaintCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.SaveDelaunayCommand.CanExecute(null));
+        Assert.True(viewModel.SaveLegacyCommand.CanExecute(null));
+
+        await viewModel.SaveDelaunayCommand.ExecuteAsync(null);
+        await viewModel.SaveLegacyCommand.ExecuteAsync(null);
+
+        Assert.True(File.Exists(delaunayPath));
+        Assert.True(File.Exists(legacyPath));
+        Assert.Equal([137, 80, 78, 71, 13, 10, 26, 10], File.ReadAllBytes(delaunayPath)[..8]);
+        Assert.Equal([137, 80, 78, 71, 13, 10, 26, 10], File.ReadAllBytes(legacyPath)[..8]);
+        Assert.Empty(notifier.Errors);
+    }
+
+    [Fact]
     public void Commands_AreDisabledWithoutAnImage()
     {
         var viewModel = CreateViewModel(null, null, new RecordingNotifier());
 
-        Assert.False(viewModel.SaveCommand.CanExecute(null));
+        Assert.False(viewModel.SaveDelaunayCommand.CanExecute(null));
+        Assert.False(viewModel.SaveLegacyCommand.CanExecute(null));
         Assert.False(viewModel.DivideCommand.CanExecute(null));
         Assert.False(viewModel.TriangulateCommand.CanExecute(null));
         Assert.False(viewModel.PaintCommand.CanExecute(null));
@@ -157,11 +197,21 @@ public sealed class MainViewModelWorkflowTests : IDisposable
         return image;
     }
 
-    private sealed class StubFileDialogService(string? openPath, string? savePath) : IFileDialogService
+    private sealed class StubFileDialogService : IFileDialogService
     {
-        public Task<string?> PickOpenImageAsync() => Task.FromResult(openPath);
+        private readonly string? _openPath;
+        private readonly Queue<string?> _savePaths;
 
-        public Task<string?> PickSaveImageAsync() => Task.FromResult(savePath);
+        public StubFileDialogService(string? openPath, params string?[] savePaths)
+        {
+            _openPath = openPath;
+            _savePaths = new Queue<string?>(savePaths);
+        }
+
+        public Task<string?> PickOpenImageAsync() => Task.FromResult(_openPath);
+
+        public Task<string?> PickSaveImageAsync()
+            => Task.FromResult(_savePaths.Count > 0 ? _savePaths.Dequeue() : null);
     }
 
     private sealed class NullBitmapFactory : IBitmapFactory

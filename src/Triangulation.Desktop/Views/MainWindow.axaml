@@ -6,9 +6,9 @@
         x:DataType="vm:MainViewModel"
         Title="Triangulation — Delaunay"
         Icon="/Assets/triangulation.ico"
-        Width="1240"
+        Width="1480"
         Height="840"
-        MinWidth="1140"
+        MinWidth="1360"
         MinHeight="740"
         Background="#101118">
 
@@ -40,6 +40,8 @@
       <Setter Property="Foreground" Value="#4C5165" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.step">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -66,7 +68,7 @@
                        FontSize="20"
                        FontWeight="SemiBold"
                        Foreground="#F2F4FF" />
-            <TextBlock Text="Делоне · разбиение · обратная покраска"
+            <TextBlock Text="легаси-эвристика и настоящая триангуляция Делоне"
                        FontSize="12"
                        Foreground="#8D93A8" />
           </StackPanel>
@@ -81,10 +83,14 @@
                   Padding="16,8"
                   ToolTip.Tip="Открыть изображение (PNG, JPEG, BMP, GIF, WebP)" />
           <Button Content="Сохранить"
-                  Command="{Binding SaveCommand}"
+                  Command="{Binding SaveDelaunayCommand}"
                   Classes="accent"
                   Padding="16,8"
-                  ToolTip.Tip="Сохранить раскрашенный результат" />
+                  ToolTip.Tip="Сохранить результат Делоне (PNG, JPEG или BMP)" />
+          <Button Content="Сохранить legacy"
+                  Command="{Binding SaveLegacyCommand}"
+                  Padding="16,8"
+                  ToolTip.Tip="Сохранить результат старого алгоритма (PNG, JPEG или BMP)" />
         </StackPanel>
       </Grid>
     </Border>
@@ -107,8 +113,9 @@
                              Maximum="256"
                              Increment="1"
                              FormatString="0"
-                             IsEnabled="{Binding IsNotBusy}" />
-              <TextBlock Text="Чем ниже порог, тем больше участков будет разбито и тем больше точек попадёт в триангуляцию."
+                             IsEnabled="{Binding IsNotBusy}"
+                             ToolTip.Tip="Допустимый диапазон: 1–256. 1 — максимальная детализация и самое медленное разбиение; 256 — только очень сильные перепады яркости." />
+              <TextBlock Text="Диапазон 1–256. Чем ниже порог, тем больше точек попадёт в триангуляцию и тем дольше обработка."
                          TextWrapping="Wrap"
                          FontSize="12"
                          Foreground="#7C8296" />
@@ -119,12 +126,16 @@
               <Button Content="1.  Разбить изображение"
                       Command="{Binding DivideCommand}"
                       Classes="step" />
-              <Button Content="2.  Триангуляция Делоне"
+              <Button Content="2.  Триангуляция: легаси + Делоне"
                       Command="{Binding TriangulateCommand}"
                       Classes="step" />
-              <Button Content="3.  Раскрасить"
+              <Button Content="3.  Раскрасить оба результата"
                       Command="{Binding PaintCommand}"
                       Classes="step accent" />
+              <TextBlock Text="Обе триангуляции строятся одной кнопкой."
+                         FontSize="11"
+                         Foreground="#767C90"
+                         TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">
@@ -179,10 +190,10 @@
                     Padding="18,18,18,24"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto">
-        <Grid ColumnDefinitions="*,*,*"
+        <Grid ColumnDefinitions="*,*,*,*"
               RowDefinitions="Auto,Auto"
-              ColumnSpacing="14"
-              RowSpacing="14">
+              ColumnSpacing="12"
+              RowSpacing="12">
           <!-- Original -->
           <Border Grid.Row="0" Grid.Column="0" Classes="card">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
@@ -196,8 +207,9 @@
                       Padding="8"
                       ClipToBounds="True">
                 <Panel Name="OriginalSurface"
-                       Width="232"
-                       Height="232"
+                       Width="200"
+                       Height="200"
+                       HorizontalAlignment="Center"
                        Background="Transparent"
                        Cursor="Cross">
                   <TextBlock Text="Откройте изображение" Classes="placeholder" />
@@ -225,7 +237,7 @@
                       CornerRadius="8"
                       Padding="8"
                       ClipToBounds="True">
-                <Panel Width="232" Height="232">
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
                   <TextBlock Text="Нет фрагмента" Classes="placeholder" />
                   <Image Source="{Binding FragmentImage}" Stretch="Uniform" />
                 </Panel>
@@ -245,7 +257,7 @@
                       CornerRadius="8"
                       Padding="8"
                       ClipToBounds="True">
-                <Panel Width="232" Height="232">
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
                   <TextBlock Text="Нажмите «Разбить»" Classes="placeholder" />
                   <Image Source="{Binding MeshImage}" Stretch="Uniform" />
                 </Panel>
@@ -254,7 +266,7 @@
           </Border>
 
           <!-- Points -->
-          <Border Grid.Row="1" Grid.Column="0" Classes="card">
+          <Border Grid.Row="0" Grid.Column="3" Classes="card">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Точки" Classes="cardTitle" />
@@ -265,49 +277,89 @@
                       CornerRadius="8"
                       Padding="8"
                       ClipToBounds="True">
-                <Panel Width="232" Height="232">
-                  <TextBlock Text="Точки появятся после разбиения" Classes="placeholder" />
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
+                  <TextBlock Text="Появятся после разбиения" Classes="placeholder" />
                   <Image Source="{Binding PointsImage}" Stretch="Uniform" />
                 </Panel>
               </Border>
             </Grid>
           </Border>
 
-          <!-- Triangulation -->
-          <Border Grid.Row="1" Grid.Column="1" Classes="card">
+          <!-- Legacy triangulation -->
+          <Border Grid.Row="1" Grid.Column="0" Classes="card">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Триангуляция" Classes="cardTitle" />
-                <TextBlock Grid.Column="1" Text="рёбра" Classes="cardMeta" />
+                <TextBlock Text="Триангуляция (легаси)" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="эвристика" Classes="cardMeta" />
               </Grid>
               <Border Grid.Row="1"
                       Background="#0B0C11"
                       CornerRadius="8"
                       Padding="8"
                       ClipToBounds="True">
-                <Panel Width="232" Height="232">
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
                   <TextBlock Text="Запустите триангуляцию" Classes="placeholder" />
-                  <Image Source="{Binding TriangulatedImage}" Stretch="Uniform" />
+                  <Image Source="{Binding LegacyTriangulatedImage}" Stretch="Uniform" />
                 </Panel>
               </Border>
             </Grid>
           </Border>
 
-          <!-- Result -->
-          <Border Grid.Row="1" Grid.Column="2" Classes="card">
+          <!-- Delaunay triangulation -->
+          <Border Grid.Row="1" Grid.Column="1" Classes="card">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Результат" Classes="cardTitle" />
-                <TextBlock Grid.Column="1" Text="обратная покраска" Classes="cardMeta" />
+                <TextBlock Text="Триангуляция Делоне" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="настоящая" Classes="cardMeta" />
               </Grid>
               <Border Grid.Row="1"
                       Background="#0B0C11"
                       CornerRadius="8"
                       Padding="8"
                       ClipToBounds="True">
-                <Panel Width="232" Height="232">
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
+                  <TextBlock Text="Запустите триангуляцию" Classes="placeholder" />
+                  <Image Source="{Binding DelaunayTriangulatedImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Legacy painting -->
+          <Border Grid.Row="1" Grid.Column="2" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Раскраска (легаси)" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="эвристика" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
                   <TextBlock Text="Нажмите «Раскрасить»" Classes="placeholder" />
-                  <Image Source="{Binding PaintedImage}" Stretch="Uniform" />
+                  <Image Source="{Binding LegacyPaintedImage}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- Delaunay painting -->
+          <Border Grid.Row="1" Grid.Column="3" Classes="card">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Раскраска Делоне" Classes="cardTitle" />
+                <TextBlock Grid.Column="1" Text="настоящая" Classes="cardMeta" />
+              </Grid>
+              <Border Grid.Row="1"
+                      Background="#0B0C11"
+                      CornerRadius="8"
+                      Padding="8"
+                      ClipToBounds="True">
+                <Panel Width="200" Height="200" HorizontalAlignment="Center">
+                  <TextBlock Text="Нажмите «Раскрасить»" Classes="placeholder" />
+                  <Image Source="{Binding DelaunayPaintedImage}" Stretch="Uniform" />
                 </Panel>
               </Border>
             </Grid>
